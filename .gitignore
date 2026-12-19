@@ -1,0 +1,7 @@
+*.fit
+*.gpx
+*.zip
+__pycache__/
+*.pyc
+.venv/
+venv/
