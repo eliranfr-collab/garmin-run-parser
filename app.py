@@ -247,7 +247,7 @@ if history_rows:
             "date": st.column_config.TextColumn("תאריך"),
             "run_km": st.column_config.NumberColumn("ריצה (ק\"מ)", format="%.2f"),
             "walk_km": st.column_config.NumberColumn("הליכה (ק\"מ)", format="%.2f"),
-            "best_streak_km": st.column_config.NumberColumn("רצף מקסימלי (ק\"מ)", format="%.2f"),
+            "best_streak_km": st.column_config.NumberColumn("רצף ריצה מקסימלי (ק\"מ)", format="%.2f"),
             "avg_hr": st.column_config.NumberColumn("דופק ממוצע", format="%d"),
             "max_speed_kmh": st.column_config.NumberColumn("מהירות שיא (קמ\"ש)", format="%.2f"),
             "best_pace": st.column_config.TextColumn("קצב שיא"),
