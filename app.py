@@ -214,6 +214,7 @@ if history_rows:
         history_rows,
         use_container_width=True,
         hide_index=True,
+        height=400,
         column_config={
             "date": "תאריך",
             "filename": "קובץ",
