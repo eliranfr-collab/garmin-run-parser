@@ -1,0 +1,86 @@
+import streamlit as st
+from fitparse import FitFile
+
+PACE_THRESHOLD_SEC_PER_KM = 480  # 8:00 דק'/ק"מ
+MAX_GAP_SEC = 15                 # סובלנות לעצירה קצרה (רמזור/פנייה)
+
+
+def analyze_fit(uploaded_file):
+    fitfile = FitFile(uploaded_file)
+    records = []
+
+    for msg in fitfile.get_messages("record"):
+        data = {d.name: d.value for d in msg}
+        ts = data.get("timestamp")
+        dist = data.get("distance")  # מטרים
+        hr = data.get("heart_rate")
+        if ts is not None and dist is not None:
+            records.append((ts, float(dist), hr))
+
+    if len(records) < 2:
+        return None
+
+    run_dist_m = 0.0
+    walk_dist_m = 0.0
+    run_hr_values = []
+    current_streak_m = 0.0
+    best_streak_m = 0.0
+    gap_sec = 0.0
+
+    for i in range(1, len(records)):
+        t0, d0, _ = records[i - 1]
+        t1, d1, hr1 = records[i]
+        dt = (t1 - t0).total_seconds()
+        dd = max(0.0, d1 - d0)
+
+        if dt <= 0 or dd == 0:
+            gap_sec += max(0.0, dt)
+            if gap_sec > MAX_GAP_SEC:
+                current_streak_m = 0.0
+            continue
+
+        pace_sec_per_km = dt / (dd / 1000.0)
+        is_run = pace_sec_per_km < PACE_THRESHOLD_SEC_PER_KM
+
+        if is_run:
+            run_dist_m += dd
+            current_streak_m += dd
+            gap_sec = 0.0
+            if hr1 is not None:
+                run_hr_values.append(hr1)
+            if current_streak_m > best_streak_m:
+                best_streak_m = current_streak_m
+        else:
+            walk_dist_m += dd
+            gap_sec += dt
+            if gap_sec > MAX_GAP_SEC:
+                current_streak_m = 0.0
+
+    avg_hr = round(sum(run_hr_values) / len(run_hr_values)) if run_hr_values else None
+    return {
+        "walk_km": walk_dist_m / 1000.0,
+        "run_km": run_dist_m / 1000.0,
+        "best_streak_km": best_streak_m / 1000.0,
+        "avg_hr": avg_hr,
+    }
+
+
+st.set_page_config(page_title="Garmin Run Parser", page_icon="🏃")
+st.title("🏃 ניתוח אימוני Garmin (FIT)")
+st.write("העלה קובץ `.fit` כדי לבודד את מקטעי הריצה (< 8:00 דק'/ק\"מ) מתוך ההליכה.")
+
+uploaded = st.file_uploader("בחר או גרור קובץ FIT", type=["fit"])
+
+if uploaded is not None:
+    result = analyze_fit(uploaded)
+    if result is None:
+        st.warning("אין מספיק נקודות בקובץ.")
+    else:
+        col1, col2 = st.columns(2)
+        col1.metric("ריצה נטו (<8:00)", f"{result['run_km']:.2f} ק\"מ")
+        col2.metric("הליכה / חימום", f"{result['walk_km']:.2f} ק\"מ")
+
+        col3, col4 = st.columns(2)
+        col3.metric("רצף ריצה מקסימלי", f"{result['best_streak_km']:.2f} ק\"מ")
+        if result["avg_hr"] is not None:
+            col4.metric("דופק ממוצע בריצה", f"{result['avg_hr']} bpm")
