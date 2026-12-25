@@ -231,18 +231,18 @@ history_rows, _ = load_history()
 if history_rows:
     st.dataframe(
         history_rows,
-        use_container_width=True,
+        width="stretch",
         hide_index=True,
         height=400,
         column_config={
-            "date": "תאריך",
-            "filename": "קובץ",
-            "run_km": "ריצה (ק\"מ)",
-            "walk_km": "הליכה (ק\"מ)",
-            "best_streak_km": "רצף מקסימלי (ק\"מ)",
-            "avg_hr": "דופק ממוצע",
-            "max_speed_kmh": "מהירות שיא (קמ\"ש)",
-            "best_pace": "קצב שיא",
+            "date": st.column_config.TextColumn("תאריך"),
+            "filename": st.column_config.TextColumn("קובץ"),
+            "run_km": st.column_config.NumberColumn("ריצה (ק\"מ)", format="%.2f"),
+            "walk_km": st.column_config.NumberColumn("הליכה (ק\"מ)", format="%.2f"),
+            "best_streak_km": st.column_config.NumberColumn("רצף מקסימלי (ק\"מ)", format="%.2f"),
+            "avg_hr": st.column_config.NumberColumn("דופק ממוצע", format="%d"),
+            "max_speed_kmh": st.column_config.NumberColumn("מהירות שיא (קמ\"ש)", format="%.2f"),
+            "best_pace": st.column_config.TextColumn("קצב שיא"),
         },
     )
 else:
