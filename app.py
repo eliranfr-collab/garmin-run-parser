@@ -164,7 +164,7 @@ def save_to_history(new_row):
     return False, f"שגיאת שמירה ({r.status_code})."
 
 
-st.set_page_config(page_title="Garmin Run Parser", page_icon="🏃")
+st.set_page_config(page_title="Garmin Run Parser", page_icon="🏃", layout="wide")
 st.title("🏃 ניתוח אימוני Garmin (FIT)")
 st.write("העלה קובץ `.fit` כדי לבודד את מקטעי הריצה (< 8:00 דק'/ק\"מ) מתוך ההליכה.")
 
@@ -210,6 +210,20 @@ st.divider()
 st.subheader("📈 היסטוריית אימונים")
 history_rows, _ = load_history()
 if history_rows:
-    st.dataframe(history_rows, use_container_width=True)
+    st.dataframe(
+        history_rows,
+        use_container_width=True,
+        hide_index=True,
+        column_config={
+            "date": "תאריך",
+            "filename": "קובץ",
+            "run_km": "ריצה (ק\"מ)",
+            "walk_km": "הליכה (ק\"מ)",
+            "best_streak_km": "רצף מקסימלי (ק\"מ)",
+            "avg_hr": "דופק ממוצע",
+            "max_speed_kmh": "מהירות שיא (קמ\"ש)",
+            "best_pace": "קצב שיא",
+        },
+    )
 else:
     st.caption("עדיין לא נשמרו אימונים. העלה קובץ FIT ולחץ על 'שמור אימון בהיסטוריה'.")
