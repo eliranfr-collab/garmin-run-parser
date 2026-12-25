@@ -1,9 +1,28 @@
+import base64
+import csv
+import io
+from datetime import datetime
+
+import requests
 import streamlit as st
 from fitparse import FitFile
 
 PACE_THRESHOLD_SEC_PER_KM = 480  # 8:00 דק'/ק"מ
 MAX_GAP_SEC = 15                 # סובלנות לעצירה קצרה (רמזור/פנייה)
 MAX_REALISTIC_SPEED_MPS = 9.0    # סינון קפיצות GPS לא סבירות
+
+GITHUB_REPO = "eliranfr-collab/garmin-run-parser"
+HISTORY_PATH = "history.csv"
+FIELDNAMES = [
+    "date",
+    "filename",
+    "run_km",
+    "walk_km",
+    "best_streak_km",
+    "avg_hr",
+    "max_speed_kmh",
+    "best_pace",
+]
 
 
 def format_pace(sec_per_km):
@@ -24,7 +43,7 @@ def analyze_fit(uploaded_file):
     for msg in fitfile.get_messages("record"):
         data = {d.name: d.value for d in msg}
         ts = data.get("timestamp")
-        dist = data.get("distance")  # מטרים
+        dist = data.get("distance")
         hr = data.get("heart_rate")
         if ts is not None and dist is not None:
             records.append((ts, float(dist), hr))
@@ -76,8 +95,10 @@ def analyze_fit(uploaded_file):
     avg_hr = round(sum(run_hr_values) / len(run_hr_values)) if run_hr_values else None
     max_speed_kmh = max_speed_mps * 3.6 if max_speed_mps > 0 else 0.0
     best_pace_sec = (1000.0 / max_speed_mps) if max_speed_mps > 0 else None
+    activity_date = records[0][0].strftime("%Y-%m-%d")
 
     return {
+        "date": activity_date,
         "walk_km": walk_dist_m / 1000.0,
         "run_km": run_dist_m / 1000.0,
         "best_streak_km": best_streak_m / 1000.0,
@@ -85,6 +106,62 @@ def analyze_fit(uploaded_file):
         "max_speed_kmh": max_speed_kmh,
         "best_pace_str": format_pace(best_pace_sec),
     }
+
+
+def github_headers():
+    token = st.secrets.get("GITHUB_TOKEN")
+    if not token:
+        return None
+    return {
+        "Authorization": f"Bearer {token}",
+        "Accept": "application/vnd.github+json",
+    }
+
+
+def load_history():
+    url = f"https://api.github.com/repos/{GITHUB_REPO}/contents/{HISTORY_PATH}"
+    headers = github_headers() or {}
+    r = requests.get(url, headers=headers, timeout=10)
+    if r.status_code == 404:
+        return [], None
+    if r.status_code != 200:
+        return [], None
+    data = r.json()
+    content = base64.b64decode(data["content"]).decode("utf-8")
+    rows = list(csv.DictReader(io.StringIO(content)))
+    return rows, data["sha"]
+
+
+def save_to_history(new_row):
+    headers = github_headers()
+    if not headers:
+        return False, "חסר GITHUB_TOKEN ב-Streamlit Secrets."
+
+    rows, sha = load_history()
+    if any(r.get("filename") == new_row["filename"] for r in rows):
+        return False, "הקובץ הזה כבר שמור בהיסטוריה."
+
+    rows.append(new_row)
+    rows.sort(key=lambda r: r.get("date", ""))
+
+    buf = io.StringIO()
+    writer = csv.DictWriter(buf, fieldnames=FIELDNAMES)
+    writer.writeheader()
+    writer.writerows(rows)
+
+    encoded = base64.b64encode(buf.getvalue().encode("utf-8")).decode("utf-8")
+    url = f"https://api.github.com/repos/{GITHUB_REPO}/contents/{HISTORY_PATH}"
+    payload = {
+        "message": f"Add workout {new_row['date']} ({new_row['filename']})",
+        "content": encoded,
+    }
+    if sha:
+        payload["sha"] = sha
+
+    r = requests.put(url, headers=headers, json=payload, timeout=10)
+    if r.status_code in (200, 201):
+        return True, "נשמר בהיסטוריה ב-GitHub!"
+    return False, f"שגיאת שמירה ({r.status_code})."
 
 
 st.set_page_config(page_title="Garmin Run Parser", page_icon="🏃")
@@ -110,3 +187,29 @@ if uploaded is not None:
         col5, col6 = st.columns(2)
         col5.metric("מהירות מקסימלית", f"{result['max_speed_kmh']:.2f} קמ\"ש")
         col6.metric("קצב שיא", f"{result['best_pace_str']} דק'/ק\"מ")
+
+        if st.button("💾 שמור אימון בהיסטוריה"):
+            new_row = {
+                "date": result["date"],
+                "filename": uploaded.name,
+                "run_km": f"{result['run_km']:.2f}",
+                "walk_km": f"{result['walk_km']:.2f}",
+                "best_streak_km": f"{result['best_streak_km']:.2f}",
+                "avg_hr": result["avg_hr"] if result["avg_hr"] is not None else "",
+                "max_speed_kmh": f"{result['max_speed_kmh']:.2f}",
+                "best_pace": result["best_pace_str"],
+            }
+            ok, msg = save_to_history(new_row)
+            if ok:
+                st.success(msg)
+                st.rerun()
+            else:
+                st.info(msg)
+
+st.divider()
+st.subheader("📈 היסטוריית אימונים")
+history_rows, _ = load_history()
+if history_rows:
+    st.dataframe(history_rows, use_container_width=True)
+else:
+    st.caption("עדיין לא נשמרו אימונים. העלה קובץ FIT ולחץ על 'שמור אימון בהיסטוריה'.")
