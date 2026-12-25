@@ -234,9 +234,17 @@ if history_rows:
         width="stretch",
         hide_index=True,
         height=400,
+        column_order=[
+            "date",
+            "run_km",
+            "walk_km",
+            "best_streak_km",
+            "avg_hr",
+            "max_speed_kmh",
+            "best_pace",
+        ],
         column_config={
             "date": st.column_config.TextColumn("תאריך"),
-            "filename": st.column_config.TextColumn("קובץ"),
             "run_km": st.column_config.NumberColumn("ריצה (ק\"מ)", format="%.2f"),
             "walk_km": st.column_config.NumberColumn("הליכה (ק\"מ)", format="%.2f"),
             "best_streak_km": st.column_config.NumberColumn("רצף מקסימלי (ק\"מ)", format="%.2f"),
