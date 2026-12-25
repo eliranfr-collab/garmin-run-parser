@@ -36,6 +36,8 @@ def main(fit_path: str):
 
         if dt <= 0 or dd == 0:
             gap_sec += max(0.0, dt)
+            if gap_sec > MAX_GAP_SEC:
+                current_streak_m = 0.0
             continue
 
         pace_sec_per_km = dt / (dd / 1000.0)
