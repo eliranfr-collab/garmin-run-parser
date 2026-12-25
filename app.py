@@ -1,8 +1,7 @@
 import base64
 import csv
 import io
-from datetime import datetime
-
+from collections import deque
 import requests
 import streamlit as st
 from fitparse import FitFile
@@ -10,6 +9,7 @@ from fitparse import FitFile
 PACE_THRESHOLD_SEC_PER_KM = 480  # 8:00 דק'/ק"מ
 MAX_GAP_SEC = 15                 # סובלנות לעצירה קצרה (רמזור/פנייה)
 MAX_REALISTIC_SPEED_MPS = 9.0    # סינון קפיצות GPS לא סבירות
+PEAK_WINDOW_SEC = 5.0            # חלון ממוצע למהירות שיא (מונע קפיצות של שנייה)
 
 GITHUB_REPO = "eliranfr-collab/garmin-run-parser"
 HISTORY_PATH = "history.csv"
@@ -58,6 +58,7 @@ def analyze_fit(uploaded_file):
     best_streak_m = 0.0
     gap_sec = 0.0
     max_speed_mps = 0.0
+    speed_window = deque()  # (timestamp, dd, dt)
 
     for i in range(1, len(records)):
         t0, d0, _ = records[i - 1]
@@ -71,9 +72,18 @@ def analyze_fit(uploaded_file):
                 current_streak_m = 0.0
             continue
 
-        speed_mps = dd / dt
-        if speed_mps <= MAX_REALISTIC_SPEED_MPS and speed_mps > max_speed_mps:
-            max_speed_mps = speed_mps
+        inst_speed_mps = dd / dt
+        if inst_speed_mps <= MAX_REALISTIC_SPEED_MPS:
+            speed_window.append((t1, dd, dt))
+            while speed_window and (t1 - speed_window[0][0]).total_seconds() > PEAK_WINDOW_SEC:
+                speed_window.popleft()
+
+            win_dist = sum(x[1] for x in speed_window)
+            win_dt = sum(x[2] for x in speed_window)
+            if win_dt >= 3.0:
+                win_speed_mps = win_dist / win_dt
+                if win_speed_mps > max_speed_mps:
+                    max_speed_mps = win_speed_mps
 
         pace_sec_per_km = dt / (dd / 1000.0)
         is_run = pace_sec_per_km < PACE_THRESHOLD_SEC_PER_KM
@@ -122,8 +132,6 @@ def load_history():
     url = f"https://api.github.com/repos/{GITHUB_REPO}/contents/{HISTORY_PATH}"
     headers = github_headers() or {}
     r = requests.get(url, headers=headers, timeout=10)
-    if r.status_code == 404:
-        return [], None
     if r.status_code != 200:
         return [], None
     data = r.json()
