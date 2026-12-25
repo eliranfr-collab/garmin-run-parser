@@ -137,6 +137,17 @@ def load_history():
     data = r.json()
     content = base64.b64decode(data["content"]).decode("utf-8")
     rows = list(csv.DictReader(io.StringIO(content)))
+    numeric_float_fields = ["run_km", "walk_km", "best_streak_km", "max_speed_kmh"]
+    for row in rows:
+        for field in numeric_float_fields:
+            val = row.get(field)
+            if val not in (None, ""):
+                row[field] = float(val)
+        hr_val = row.get("avg_hr")
+        if hr_val not in (None, ""):
+            row["avg_hr"] = int(hr_val)
+
+    rows.sort(key=lambda r: r.get("date", ""), reverse=True)
     return rows, data["sha"]
 
 
